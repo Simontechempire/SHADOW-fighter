@@ -38,7 +38,9 @@ func _draw() -> void:
 	var stride := sin(walk_phase) if pose == "walk" else 0.0
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(f, 1))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_ellipse(Vector2(0, 5), Vector2(35, 7), Color(0.0, 0.0, 0.0, 0.48))
+	draw_set_transform(Vector2(0, 5), 0.0, Vector2(1.0, 0.2))
+	draw_circle(Vector2.ZERO, 35, Color(0.0, 0.0, 0.0, 0.48))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(f, 1))
 	draw_circle(Vector2(0, -47), 54, Color(edge.r, edge.g, edge.b, 0.035))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(f, 1))
 	var back_hip := Vector2(-7, -35 + bob)
