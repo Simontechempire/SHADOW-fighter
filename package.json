@@ -4,7 +4,7 @@
   "private": true,
   "description": "SHADOW FIGHTER: FACELESS Android build",
   "scripts": {
-    "build": "mkdir -p www && godot --headless --path . --export-release Web www/index.html"
+    "build": "mkdir -p www && godot --headless --path . --export-release Web www/index.html && mkdir -p www/css www/js && cp web/css/game.css www/css/game.css && cp web/js/game-shell.js www/js/game-shell.js && python3 -c \"from pathlib import Path; p=Path('www/index.html'); s=p.read_text(); s=s.replace('</head>', '<link rel=\\\"stylesheet\\\" href=\\\"css/game.css\\\"></head>'); s=s.replace('<body>', '<body><div class=\\\"loading\\\"><h1>SHADOW FIGHTER</h1><p>FACELESS EDITION · ENTER THE ARENA</p></div>'); s=s.replace('</body>', '<script src=\\\"js/game-shell.js\\\"></script></body>'); p.write_text(s)\""
   },
   "dependencies": {
     "@capacitor/android": "6.2.1",
