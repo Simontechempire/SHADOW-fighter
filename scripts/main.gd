@@ -21,6 +21,7 @@ var player_attack_cd := 0.0
 var enemy_stun := 0.0
 var player_stun := 0.0
 var player_dodge_time := 0.0
+var round_time := 99.0
 var player_y_velocity := 0.0
 var enemy_y_velocity := 0.0
 var held := {"left": false, "right": false, "block": false}
@@ -159,6 +160,10 @@ func _process(delta: float) -> void:
 	if game_over:
 		return
 	message_time = maxf(0.0, message_time - delta)
+	round_time = maxf(0.0, round_time - delta)
+	if round_time <= 0.0:
+		_end_round(player.health >= enemy.health)
+		return
 	if message_time <= 0.0:
 		status.text = ""
 	_update_hud()
@@ -207,7 +212,8 @@ func _update_enemy(delta: float) -> void:
 		enemy.pose = "walk"
 		enemy.walk_phase += delta * 8.0
 	else:
-		enemy.pose = "idle"
+		enemy.guarding = player.pose in ["punch", "kick", "heavy"] and randf() < 0.55
+		enemy.pose = "block" if enemy.guarding else "idle"
 		enemy_attack_cd -= delta
 		if enemy_attack_cd <= 0.0:
 			_enemy_attack()
@@ -278,9 +284,12 @@ func _try_player_hit(damage: float, reach: float) -> void:
 func _enemy_attack() -> void:
 	if game_over:
 		return
-	enemy.set_pose("punch", 0.25)
-	if absf(player.position.x - enemy.position.x) <= 100.0 and player_dodge_time <= 0.0:
-		var damage := enemy.power
+	var use_kick := randf() < 0.35
+	enemy.guarding = false
+	enemy.set_pose("kick" if use_kick else "punch", 0.32 if use_kick else 0.25)
+	var attack_reach := 118.0 if use_kick else 100.0
+	if absf(player.position.x - enemy.position.x) <= attack_reach and player_dodge_time <= 0.0:
+		var damage := enemy.power * (1.3 if use_kick else 1.0)
 		if player.guarding:
 			damage *= 0.18
 		player.health = maxf(0.0, player.health - damage)
@@ -412,6 +421,7 @@ func _start_fight() -> void:
 	player.health = player_max_health
 	enemy.health = enemy.max_health
 	enemy_attack_cd = 0.8
+	round_time = 99.0
 	_show_message("ROUND %d  •  FIGHT!" % level, 1.8)
 
 func _return_home() -> void:
@@ -469,6 +479,7 @@ func _restart_round() -> void:
 	enemy_stun = 0.0
 	player_attack_cd = 0.0
 	enemy_attack_cd = 0.8
+	round_time = 99.0
 	get_tree().paused = false
 	_show_message("FIGHT!", 1.2)
 
@@ -534,6 +545,7 @@ func _draw() -> void:
 		draw_circle(Vector2(480, 47), 28, Color("#21152e"))
 		draw_arc(Vector2(480, 47), 28, 0.0, TAU, 48, Color("#a75ac6"), 2.0)
 		draw_string(ThemeDB.fallback_font, Vector2(469, 53), "VS", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#f4d8ff"))
+		draw_string(ThemeDB.fallback_font, Vector2(462, 88), "%02d" % int(ceil(round_time)), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f4d8ff"))
 	# Soft stage lights.
 	draw_circle(Vector2(260, 280), 100, Color(0.48, 0.12, 0.68, 0.045))
 	draw_circle(Vector2(700, 275), 100, Color(0.75, 0.12, 0.2, 0.04))
