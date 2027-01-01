@@ -1,83 +1,100 @@
-name: Build Android APK
+name: Build SHADOW FIGHTER FACELESS APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  android-apk:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          distribution: temurin
-          java-version: '17'
+          node-version: 22
 
-      - name: Configure preinstalled Android SDK
-        shell: bash
-        run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-          echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
+      - name: Install dependencies
+        run: npm install
 
-      - name: Accept Android SDK licenses and install build tools
-        shell: bash
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-33" "build-tools;33.0.2"
-
-      - name: Install Godot 4.3
-        run: |
-          GODOT_VERSION="4.3-stable"
-          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
-          mkdir -p "$TEMPLATE_DIR" /tmp/godot-templates
-          curl -fL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o /tmp/godot-templates/templates.tpz
-          unzip -q /tmp/godot-templates/templates.tpz -d /tmp/godot-templates
-          cp /tmp/godot-templates/templates/* "$TEMPLATE_DIR/"
-          test -s "$TEMPLATE_DIR/android_debug.apk"
-          test -s "$TEMPLATE_DIR/android_release.apk"
-
-      - name: Install Godot headless
+      - name: Set up Godot
         uses: chickensoft-games/setup-godot@v1
         with:
           version: 4.3
           use-dotnet: false
 
-      - name: Configure Android export
+      - name: Install Godot Web export templates
         shell: bash
         run: |
-          mkdir -p "$HOME/.config/godot"
-          keytool -genkeypair -v -keystore "$HOME/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
-          [gd_resource type="EditorSettings" format=3]
-          [resource]
-          export/android/android_sdk_path = "$ANDROID_HOME"
-          export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/debug_keystore = "$HOME/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          EOF
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$TEMPLATE_DIR" /tmp/godot-templates
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o /tmp/godot-templates/templates.tpz
+          unzip -q /tmp/godot-templates/templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/web_* "$TEMPLATE_DIR/"
+          test -s "$TEMPLATE_DIR/web_release.zip"
 
-      - name: Import and validate Godot project
-        run: godot --headless --editor --path . --quit
+      - name: Build game assets
+        run: npm run build
 
-      - name: Export Android APK
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: yes | sdkmanager --licenses >/dev/null
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Sync web assets into Android
+        run: npx cap sync android
+
+      - name: Set Android install compatibility
+        shell: bash
         run: |
-          mkdir -p build
-          godot --headless --path . --export-debug "Android" build/SHADOW-FIGHTER-FACELESS.apk
-          test -s build/SHADOW-FIGHTER-FACELESS.apk
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/variables.gradle")
+          s = p.read_text()
+          s, min_count = re.subn(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 23', s)
+          s, target_count = re.subn(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 32', s)
+          if min_count != 1 or target_count != 1:
+              raise SystemExit("Could not safely set Android SDK compatibility values")
+          p.write_text(s)
+          print("Configured minSdkVersion=23 and targetSdkVersion=32")
+          PY
 
-      - name: Upload installable APK
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Verify APK and signature
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          sha256sum "$APK"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: SHADOW-FIGHTER-FACELESS-Android
-          path: build/SHADOW-FIGHTER-FACELESS.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
