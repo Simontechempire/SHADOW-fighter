@@ -1,0 +1,16 @@
+{
+  "name": "shadow-fighter-faceless",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SHADOW FIGHTER: FACELESS Android build",
+  "scripts": {
+    "build": "mkdir -p www && godot --headless --path . --export-release Web www/index.html"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.1",
+    "@capacitor/core": "6.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.1"
+  }
+}
