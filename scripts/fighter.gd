@@ -27,7 +27,7 @@ func set_pose(value: String, duration: float = 0.22) -> void:
 	pose = value
 	pose_time = duration
 	pose_duration = maxf(0.01, duration)
-	if value in ["punch", "kick", "heavy"]:
+	if value in ["punch", "kick", "heavy", "slash"]:
 		attack_variant = (attack_variant + 1) % 3
 
 func _draw() -> void:
@@ -38,7 +38,7 @@ func _draw() -> void:
 	var f := float(facing)
 	var bob := sin(breathing * 2.2) * 1.5 if pose == "idle" else 0.0
 	var stride := sin(walk_phase) if pose == "walk" else 0.0
-	var attack_motion := sin((1.0 - pose_time / pose_duration) * PI) if pose in ["punch", "kick", "heavy"] else 0.0
+	var attack_motion := sin((1.0 - pose_time / pose_duration) * PI) if pose in ["punch", "kick", "heavy", "slash"] else 0.0
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(f, 1))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_set_transform(Vector2(0, 5), 0.0, Vector2(1.0, 0.2))
@@ -97,6 +97,9 @@ func _draw() -> void:
 	elif pose == "heavy":
 		elbow = Vector2(40, -38)
 		fist = Vector2(38 + attack_motion * 22.0, -20)
+	elif pose == "slash":
+		elbow = Vector2(26 + attack_motion * 12.0, -72)
+		fist = Vector2(45 + attack_motion * 15.0, -62)
 	elif pose == "hurt":
 		elbow = Vector2(2, -43)
 		fist = Vector2(-8, -39)
@@ -107,6 +110,12 @@ func _draw() -> void:
 	draw_circle(fist, 6, ink)
 	if pose in ["punch", "heavy"]:
 		draw_arc(fist, 17, -0.9, 0.9, 16, Color(edge.r, edge.g, edge.b, 0.85), 2.2)
+	if pose == "slash":
+		var blade_base := fist + Vector2(1, 0)
+		var blade_tip := fist + Vector2(62 + attack_motion * 12.0, -43)
+		draw_line(blade_base, blade_tip, Color("#d8d4e8"), 5.0, true)
+		draw_line(blade_base + Vector2(0, 3), blade_tip + Vector2(0, 3), edge, 2.0, true)
+		draw_arc(Vector2(32, -58), 74, -1.25, 0.65, 28, Color(edge.r, edge.g, edge.b, 0.85), 3.0)
 	if guarding:
 		draw_arc(Vector2(8, -57), 43, -1.2, 1.1, 24, edge, 2.5)
 	draw_line(front_knee + Vector2(-5, 5), front_knee + Vector2(5, 2), edge.darkened(0.3), 2, true)
