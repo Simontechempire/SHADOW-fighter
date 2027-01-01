@@ -34,7 +34,7 @@ func _ready() -> void:
 	_load_progress()
 	_create_fighters()
 	_create_ui()
-	_show_message("ROUND 1  •  FIGHT!", 2.0)
+	_show_home_dashboard()
 
 func _load_progress() -> void:
 	if save.load("user://faceless_shadow_save.cfg") == OK:
@@ -311,10 +311,14 @@ func _toggle_menu() -> void:
 		return
 	_show_menu("PAUSED", false)
 
+func _show_home_dashboard() -> void:
+	game_over = true
+	_show_menu("SHADOW FIGHTER", false, true)
+
 func _show_result_menu(won: bool) -> void:
 	_show_menu("VICTORY" if won else "DEFEAT", true)
 
-func _show_menu(title_text: String, result: bool) -> void:
+func _show_menu(title_text: String, result: bool, home: bool = false) -> void:
 	get_tree().paused = true
 	menu_layer = Control.new()
 	menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -322,43 +326,86 @@ func _show_menu(title_text: String, result: bool) -> void:
 	control_layer.add_child(menu_layer)
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.015, 0.008, 0.03, 0.88)
+	shade.color = Color(0.015, 0.008, 0.03, 0.9)
 	menu_layer.add_child(shade)
 	var panel := VBoxContainer.new()
 	panel.anchor_left = 0.5
 	panel.anchor_top = 0.5
 	panel.anchor_right = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -180
-	panel.offset_top = -145
-	panel.offset_right = 180
-	panel.offset_bottom = 145
+	panel.offset_left = -190
+	panel.offset_top = -190 if home else -145
+	panel.offset_right = 190
+	panel.offset_bottom = 190 if home else 145
 	panel.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_theme_constant_override("separation", 12)
 	menu_layer.add_child(panel)
 	var title := Label.new()
 	title.text = title_text
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_font_size_override("font_size", 31)
 	title.add_theme_color_override("font_color", Color(0.85, 0.42, 1))
 	panel.add_child(title)
-	var summary := Label.new()
-	summary.text = "LEVEL %d   •   WINS %d   •   COINS %d" % [level, wins, coins]
-	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	panel.add_child(summary)
-	if not result:
+	var subtitle := Label.new()
+	subtitle.text = "FACELESS TECH  •  ENTER THE SHADOW ARENA" if home else ("LEVEL %d   •   WINS %d   •   COINS %d" % [level, wins, coins])
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_color_override("font_color", Color(0.78, 0.72, 0.85))
+	panel.add_child(subtitle)
+	if home:
+		_add_menu_button(panel, "START FIGHT", _start_fight)
 		_add_menu_button(panel, "UPGRADE POWER  •  50 COINS", _upgrade_power)
 		_add_menu_button(panel, "UPGRADE HEALTH  •  50 COINS", _upgrade_health)
-	_add_menu_button(panel, "NEXT FIGHT" if result and enemy.health <= 0.0 else ("TRY AGAIN" if result else "RESUME"), _next_fight if result and enemy.health <= 0.0 else (_restart_round if result else _toggle_menu))
-	if not result:
-		_add_menu_button(panel, "RESTART ROUND", _restart_round)
+		var stats := Label.new()
+		stats.text = "PLAYER LEVEL %d     WINS %d\nCOINS %d     ATTACK POWER %d" % [level, wins, coins, int(player_power)]
+		stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stats.add_theme_color_override("font_color", Color(0.72, 0.66, 0.82))
+		panel.add_child(stats)
+	elif not result:
+		_add_menu_button(panel, "UPGRADE POWER  •  50 COINS", _upgrade_power)
+		_add_menu_button(panel, "UPGRADE HEALTH  •  50 COINS", _upgrade_health)
+		_add_menu_button(panel, "RESUME", _toggle_menu)
+		_add_menu_button(panel, "MAIN DASHBOARD", _return_home)
+	else:
+		_add_menu_button(panel, "NEXT FIGHT" if enemy.health <= 0.0 else "TRY AGAIN", _next_fight if enemy.health <= 0.0 else _restart_round)
+		_add_menu_button(panel, "MAIN DASHBOARD", _return_home)
 
 func _add_menu_button(parent: Control, caption: String, action: Callable) -> void:
 	var b := Button.new()
 	b.text = caption
-	b.custom_minimum_size = Vector2(330, 42)
+	b.custom_minimum_size = Vector2(340, 44)
+	b.add_theme_font_size_override("font_size", 16)
+	b.add_theme_color_override("font_color", Color(0.96, 0.91, 1))
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.12, 0.07, 0.19, 0.98)
+	style.border_color = Color(0.62, 0.22, 0.86)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(10)
+	b.add_theme_stylebox_override("normal", style)
 	b.pressed.connect(action)
 	parent.add_child(b)
+
+func _start_fight() -> void:
+	if is_instance_valid(menu_layer):
+		menu_layer.queue_free()
+		menu_layer = null
+	game_over = false
+	get_tree().paused = false
+	player.health = player_max_health
+	enemy.health = enemy.max_health
+	enemy_attack_cd = 0.8
+	_show_message("ROUND %d  •  FIGHT!" % level, 1.8)
+
+func _return_home() -> void:
+	if is_instance_valid(menu_layer):
+		menu_layer.queue_free()
+		menu_layer = null
+	game_over = true
+	player.health = player_max_health
+	enemy.health = enemy.max_health
+	player.position = Vector2(300, FLOOR_Y)
+	enemy.position = Vector2(660, FLOOR_Y)
+	get_tree().paused = false
+	_show_home_dashboard()
 
 func _upgrade_power() -> void:
 	if coins < 50:
@@ -387,7 +434,7 @@ func _refresh_menu() -> void:
 	if is_instance_valid(menu_layer):
 		menu_layer.queue_free()
 		menu_layer = null
-	_show_menu("PAUSED", false)
+	_show_home_dashboard()
 
 func _restart_round() -> void:
 	if is_instance_valid(menu_layer):
@@ -409,17 +456,11 @@ func _restart_round() -> void:
 func _next_fight() -> void:
 	level += 1
 	_save_progress()
-	_restart_round()
 	enemy.max_health = 100.0 + float(level - 1) * 13.0
-	enemy.health = enemy.max_health
 	enemy.power = 9.0 + float(level - 1) * 1.5
+	_restart_round()
+	enemy.health = enemy.max_health
 	_show_message("LEVEL %d  •  NEW RIVAL" % level, 1.8)
-
-func _close_result() -> void:
-	if is_instance_valid(menu_layer):
-		menu_layer.queue_free()
-		menu_layer = null
-	_show_message("PRESS PAUSE FOR MENU", 2.0)
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 960, 540), Color(0.025, 0.018, 0.045))
