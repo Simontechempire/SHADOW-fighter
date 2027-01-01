@@ -7,6 +7,7 @@ var max_health := 100.0
 var facing := 1
 var pose := "idle"
 var pose_time := 0.0
+var pose_duration := 0.22
 var hit_flash := 0.0
 var walk_phase := 0.0
 var power := 12.0
@@ -25,6 +26,7 @@ func _process(delta: float) -> void:
 func set_pose(value: String, duration: float = 0.22) -> void:
 	pose = value
 	pose_time = duration
+	pose_duration = maxf(0.01, duration)
 	if value in ["punch", "kick", "heavy"]:
 		attack_variant = (attack_variant + 1) % 3
 
@@ -36,12 +38,15 @@ func _draw() -> void:
 	var f := float(facing)
 	var bob := sin(breathing * 2.2) * 1.5 if pose == "idle" else 0.0
 	var stride := sin(walk_phase) if pose == "walk" else 0.0
+	var attack_motion := sin((1.0 - pose_time / pose_duration) * PI) if pose in ["punch", "kick", "heavy"] else 0.0
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(f, 1))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_set_transform(Vector2(0, 5), 0.0, Vector2(1.0, 0.2))
 	draw_circle(Vector2.ZERO, 35, Color(0.0, 0.0, 0.0, 0.48))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(f, 1))
 	draw_circle(Vector2(0, -47), 54, Color(edge.r, edge.g, edge.b, 0.035))
+	if pose == "hurt":
+		draw_arc(Vector2(0, -55), 39, 3.2, 5.8, 22, Color(1.0, 0.25, 0.3, 0.55), 2.0)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(f, 1))
 	var back_hip := Vector2(-7, -35 + bob)
 	var front_hip := Vector2(7, -35 + bob)
@@ -50,8 +55,8 @@ func _draw() -> void:
 	var back_foot := Vector2(-21 - stride * 14.0, -2)
 	var front_foot := Vector2(21 + stride * 14.0, -2)
 	if pose == "kick":
-		front_knee = Vector2(24, -28)
-		front_foot = Vector2(58, -19)
+		front_knee = Vector2(24 + attack_motion * 10.0, -28)
+		front_foot = Vector2(58 + attack_motion * 20.0, -19)
 	elif pose == "jump":
 		back_knee = Vector2(-25, -8)
 		front_knee = Vector2(24, -10)
@@ -76,7 +81,7 @@ func _draw() -> void:
 	draw_arc(Vector2(0, -83 + bob), 12, 3.25, 5.8, 18, edge, 1.6)
 	draw_line(Vector2(-9, -77 + bob), Vector2(8, -77 + bob), edge.darkened(0.25), 2, true)
 	draw_colored_polygon(PackedVector2Array([Vector2(-12,-66+bob),Vector2(12,-67+bob),Vector2(21,-58+bob),Vector2(5,-55+bob),Vector2(-15,-58+bob)]), ink)
-	var scarf_wave := sin(breathing * 5.0) * 5.0
+	var scarf_wave := sin(breathing * 5.0) * 5.0 + attack_motion * 8.0
 	draw_line(Vector2(-9, -64 + bob), Vector2(-29 - scarf_wave, -56 + bob), edge, 4, true)
 	draw_line(Vector2(-29 - scarf_wave, -56 + bob), Vector2(-43 - scarf_wave, -62 + bob), ink, 5, true)
 	var shoulder := Vector2(11, -62 + bob)
@@ -88,10 +93,10 @@ func _draw() -> void:
 		fist = Vector2(10, -87)
 	elif pose == "punch":
 		elbow = Vector2(30, -56)
-		fist = Vector2(58, -54)
+		fist = Vector2(31 + attack_motion * 34.0, -54)
 	elif pose == "heavy":
 		elbow = Vector2(40, -38)
-		fist = Vector2(55, -20)
+		fist = Vector2(38 + attack_motion * 22.0, -20)
 	elif pose == "hurt":
 		elbow = Vector2(2, -43)
 		fist = Vector2(-8, -39)
