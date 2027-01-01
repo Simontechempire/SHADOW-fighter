@@ -1,0 +1,435 @@
+extends Node2D
+
+const Fighter = preload("res://scripts/fighter.gd")
+const FLOOR_Y := 438.0
+const ARENA_LEFT := 70.0
+const ARENA_RIGHT := 890.0
+
+var player: ShadowFighter
+var enemy: ShadowFighter
+var player_speed := 270.0
+var player_power := 14.0
+var player_max_health := 100.0
+var enemy_speed := 145.0
+var level := 1
+var coins := 0
+var wins := 0
+var game_over := false
+var message_time := 0.0
+var enemy_attack_cd := 0.0
+var player_attack_cd := 0.0
+var enemy_stun := 0.0
+var player_stun := 0.0
+var player_y_velocity := 0.0
+var enemy_y_velocity := 0.0
+var held := {"left": false, "right": false, "block": false}
+var hud: Label
+var enemy_hud: Label
+var status: Label
+var menu_layer: Control
+var control_layer: Control
+var save := ConfigFile.new()
+
+func _ready() -> void:
+	_load_progress()
+	_create_fighters()
+	_create_ui()
+	_show_message("ROUND 1  •  FIGHT!", 2.0)
+
+func _load_progress() -> void:
+	if save.load("user://faceless_shadow_save.cfg") == OK:
+		coins = int(save.get_value("progress", "coins", 0))
+		wins = int(save.get_value("progress", "wins", 0))
+		player_power = float(save.get_value("progress", "power", 14.0))
+		player_max_health = float(save.get_value("progress", "max_health", 100.0))
+		level = int(save.get_value("progress", "level", 1))
+
+func _save_progress() -> void:
+	save.set_value("progress", "coins", coins)
+	save.set_value("progress", "wins", wins)
+	save.set_value("progress", "power", player_power)
+	save.set_value("progress", "max_health", player_max_health)
+	save.set_value("progress", "level", level)
+	save.save("user://faceless_shadow_save.cfg")
+
+func _create_fighters() -> void:
+	player = Fighter.new()
+	player.is_player = true
+	player.power = player_power
+	player.max_health = player_max_health
+	player.health = player_max_health
+	player.position = Vector2(300, FLOOR_Y)
+	add_child(player)
+	enemy = Fighter.new()
+	enemy.position = Vector2(660, FLOOR_Y)
+	enemy.facing = -1
+	enemy.max_health = 100.0 + float(level - 1) * 13.0
+	enemy.health = enemy.max_health
+	enemy.power = 9.0 + float(level - 1) * 1.5
+	add_child(enemy)
+
+func _create_ui() -> void:
+	var canvas := CanvasLayer.new()
+	add_child(canvas)
+	control_layer = Control.new()
+	control_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	canvas.add_child(control_layer)
+	hud = Label.new()
+	hud.position = Vector2(24, 16)
+	hud.add_theme_font_size_override("font_size", 19)
+	hud.add_theme_color_override("font_color", Color(0.88, 0.72, 1))
+	control_layer.add_child(hud)
+	enemy_hud = Label.new()
+	enemy_hud.position = Vector2(690, 16)
+	enemy_hud.size = Vector2(245, 48)
+	enemy_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	enemy_hud.add_theme_font_size_override("font_size", 19)
+	enemy_hud.add_theme_color_override("font_color", Color(1, 0.48, 0.5))
+	control_layer.add_child(enemy_hud)
+	status = Label.new()
+	status.position = Vector2(300, 72)
+	status.size = Vector2(360, 42)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.add_theme_font_size_override("font_size", 25)
+	status.add_theme_color_override("font_color", Color(1, 0.88, 0.65))
+	control_layer.add_child(status)
+	var left_group := HBoxContainer.new()
+	left_group.position = Vector2(22, 420)
+	left_group.add_theme_constant_override("separation", 8)
+	control_layer.add_child(left_group)
+	_add_hold_button(left_group, "◀", "left")
+	_add_hold_button(left_group, "▶", "right")
+	var right_group := HBoxContainer.new()
+	right_group.anchor_left = 1.0
+	right_group.anchor_right = 1.0
+	right_group.offset_left = -360
+	right_group.offset_top = 414
+	right_group.offset_right = -18
+	right_group.offset_bottom = -12
+	right_group.alignment = BoxContainer.ALIGNMENT_END
+	right_group.add_theme_constant_override("separation", 8)
+	control_layer.add_child(right_group)
+	_add_action_button(right_group, "BLOCK", _block_down, _block_up)
+	_add_action_button(right_group, "JUMP", _jump)
+	_add_action_button(right_group, "PUNCH", _punch)
+	_add_action_button(right_group, "KICK", _kick)
+	var pause := Button.new()
+	pause.text = "Ⅱ"
+	pause.position = Vector2(458, 18)
+	pause.custom_minimum_size = Vector2(48, 38)
+	pause.pressed.connect(_toggle_menu)
+	control_layer.add_child(pause)
+	_update_hud()
+
+func _style_button(button: Button) -> void:
+	button.custom_minimum_size = Vector2(68, 58)
+	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_color_override("font_color", Color(0.96, 0.91, 1))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.12, 0.07, 0.19, 0.92)
+	normal.border_color = Color(0.62, 0.22, 0.86)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(12)
+	button.add_theme_stylebox_override("normal", normal)
+	var pressed := normal.duplicate()
+	pressed.bg_color = Color(0.35, 0.12, 0.48)
+	button.add_theme_stylebox_override("pressed", pressed)
+
+func _add_hold_button(parent: Control, caption: String, key: String) -> void:
+	var b := Button.new()
+	b.text = caption
+	_style_button(b)
+	b.button_down.connect(func(): held[key] = true)
+	b.button_up.connect(func(): held[key] = false)
+	parent.add_child(b)
+
+func _add_action_button(parent: Control, caption: String, down: Callable, up: Callable = Callable()) -> void:
+	var b := Button.new()
+	b.text = caption
+	_style_button(b)
+	b.button_down.connect(down)
+	if up.is_valid():
+		b.button_up.connect(up)
+	parent.add_child(b)
+
+func _process(delta: float) -> void:
+	if game_over:
+		return
+	message_time = maxf(0.0, message_time - delta)
+	if message_time <= 0.0:
+		status.text = ""
+	_update_hud()
+	_update_player(delta)
+	_update_enemy(delta)
+	_update_combat(delta)
+	queue_redraw()
+
+func _update_player(delta: float) -> void:
+	if player_stun > 0.0:
+		player_stun -= delta
+		return
+	var direction := 0.0
+	if held.left or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		direction -= 1.0
+	if held.right or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		direction += 1.0
+	player.facing = 1 if enemy.position.x > player.position.x else -1
+	if held.block or Input.is_key_pressed(KEY_L):
+		player.guarding = true
+		player.pose = "block"
+	else:
+		player.guarding = false
+		player.position.x += direction * player_speed * delta
+		if direction != 0.0:
+			player.pose = "walk"
+			player.walk_phase += delta * 12.0
+		elif player.pose == "walk":
+			player.pose = "idle"
+	player.position.x = clampf(player.position.x, ARENA_LEFT, ARENA_RIGHT)
+	if (Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_SPACE)) and player.position.y >= FLOOR_Y - 1:
+		_jump()
+	if Input.is_key_pressed(KEY_J):
+		_punch()
+	if Input.is_key_pressed(KEY_K):
+		_kick()
+
+func _update_enemy(delta: float) -> void:
+	if enemy_stun > 0.0:
+		enemy_stun -= delta
+		return
+	enemy.facing = 1 if player.position.x > enemy.position.x else -1
+	var distance := absf(player.position.x - enemy.position.x)
+	if distance > 83.0:
+		enemy.position.x += signf(player.position.x - enemy.position.x) * enemy_speed * delta
+		enemy.pose = "walk"
+		enemy.walk_phase += delta * 8.0
+	else:
+		enemy.pose = "idle"
+		enemy_attack_cd -= delta
+		if enemy_attack_cd <= 0.0:
+			_enemy_attack()
+			enemy_attack_cd = randf_range(0.85, 1.45) * maxf(0.65, 1.0 - float(level - 1) * 0.025)
+	enemy.position.x = clampf(enemy.position.x, ARENA_LEFT, ARENA_RIGHT)
+
+func _update_combat(delta: float) -> void:
+	player_attack_cd = maxf(0.0, player_attack_cd - delta)
+	if player.position.y < FLOOR_Y:
+		player_y_velocity += 900.0 * delta
+		player.position.y = minf(FLOOR_Y, player.position.y + player_y_velocity * delta)
+		if player.position.y >= FLOOR_Y:
+			player_y_velocity = 0.0
+	if enemy.position.y < FLOOR_Y:
+		enemy_y_velocity += 900.0 * delta
+		enemy.position.y = minf(FLOOR_Y, enemy.position.y + enemy_y_velocity * delta)
+		if enemy.position.y >= FLOOR_Y:
+			enemy_y_velocity = 0.0
+	if player.health <= 0.0:
+		_end_round(false)
+	elif enemy.health <= 0.0:
+		_end_round(true)
+
+func _punch() -> void:
+	if game_over or player_attack_cd > 0.0 or player_stun > 0.0:
+		return
+	player.guarding = false
+	player.set_pose("punch", 0.24)
+	player_attack_cd = 0.42
+	_try_player_hit(17.0, 92.0)
+
+func _kick() -> void:
+	if game_over or player_attack_cd > 0.0 or player_stun > 0.0:
+		return
+	player.guarding = false
+	player.set_pose("kick", 0.32)
+	player_attack_cd = 0.62
+	_try_player_hit(24.0, 112.0)
+
+func _try_player_hit(damage: float, reach: float) -> void:
+	var delta_x := enemy.position.x - player.position.x
+	if absf(delta_x) <= reach and signf(delta_x) == player.facing and absf(enemy.position.y - player.position.y) < 48.0:
+		var actual := damage + player_power - 14.0
+		if enemy.guarding:
+			actual *= 0.28
+		enemy.health = maxf(0.0, enemy.health - actual)
+		enemy.hit_flash = 0.12
+		enemy_stun = 0.16
+		enemy.set_pose("hurt", 0.18)
+		enemy.position.x += player.facing * 12.0
+
+func _enemy_attack() -> void:
+	if game_over:
+		return
+	enemy.set_pose("punch", 0.25)
+	if absf(player.position.x - enemy.position.x) <= 100.0:
+		var damage := enemy.power
+		if player.guarding:
+			damage *= 0.18
+		player.health = maxf(0.0, player.health - damage)
+		if not player.guarding:
+			player.hit_flash = 0.12
+			player_stun = 0.14
+			player.set_pose("hurt", 0.18)
+
+func _jump() -> void:
+	if game_over or player.position.y < FLOOR_Y - 1.0:
+		return
+	player_y_velocity = -430.0
+	player.set_pose("jump", 0.28)
+
+func _block_down() -> void:
+	held.block = true
+
+func _block_up() -> void:
+	held.block = false
+	player.guarding = false
+
+func _end_round(won: bool) -> void:
+	game_over = true
+	if won:
+		coins += 35 + level * 5
+		wins += 1
+		_show_message("VICTORY  •  +%d COINS" % (35 + level * 5), 0.0)
+	else:
+		_show_message("DEFEATED  •  TRAIN AND RETURN", 0.0)
+	_save_progress()
+	_show_result_menu(won)
+
+func _show_message(message: String, duration: float) -> void:
+	status.text = message
+	message_time = duration
+
+func _update_hud() -> void:
+	if is_instance_valid(player) and is_instance_valid(enemy):
+		hud.text = "FACELESS  •  LV %d\nHP  %d/%d   •   COINS %d" % [level, int(player.health), int(player.max_health), coins]
+		enemy_hud.text = "RIVAL %d\nHP  %d/%d" % [level, int(enemy.health), int(enemy.max_health)]
+
+func _toggle_menu() -> void:
+	if is_instance_valid(menu_layer):
+		menu_layer.queue_free()
+		menu_layer = null
+		get_tree().paused = false
+		return
+	_show_menu("PAUSED", false)
+
+func _show_result_menu(won: bool) -> void:
+	_show_menu("VICTORY" if won else "DEFEAT", true)
+
+func _show_menu(title_text: String, result: bool) -> void:
+	menu_layer = Control.new()
+	menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	control_layer.add_child(menu_layer)
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.015, 0.008, 0.03, 0.88)
+	menu_layer.add_child(shade)
+	var panel := VBoxContainer.new()
+	panel.anchor_left = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -180
+	panel.offset_top = -145
+	panel.offset_right = 180
+	panel.offset_bottom = 145
+	panel.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_theme_constant_override("separation", 12)
+	menu_layer.add_child(panel)
+	var title := Label.new()
+	title.text = title_text
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color(0.85, 0.42, 1))
+	panel.add_child(title)
+	var summary := Label.new()
+	summary.text = "LEVEL %d   •   WINS %d   •   COINS %d" % [level, wins, coins]
+	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(summary)
+	if not result:
+		_add_menu_button(panel, "UPGRADE POWER  •  50 COINS", _upgrade_power)
+		_add_menu_button(panel, "UPGRADE HEALTH  •  50 COINS", _upgrade_health)
+	_add_menu_button(panel, "NEXT FIGHT" if result and enemy.health <= 0.0 else "RESUME", _next_fight if result else _toggle_menu)
+	_add_menu_button(panel, "RESTART ROUND", _restart_round)
+	if result:
+		_add_menu_button(panel, "MAIN MENU / CLOSE", _close_result)
+
+func _add_menu_button(parent: Control, caption: String, action: Callable) -> void:
+	var b := Button.new()
+	b.text = caption
+	b.custom_minimum_size = Vector2(330, 42)
+	b.pressed.connect(action)
+	parent.add_child(b)
+
+func _upgrade_power() -> void:
+	if coins < 50:
+		_show_message("NOT ENOUGH COINS", 1.4)
+		return
+	coins -= 50
+	player_power += 3.0
+	player.power = player_power
+	_save_progress()
+	_show_message("POWER UPGRADED", 1.4)
+	_refresh_menu()
+
+func _upgrade_health() -> void:
+	if coins < 50:
+		_show_message("NOT ENOUGH COINS", 1.4)
+		return
+	coins -= 50
+	player_max_health += 20.0
+	player.max_health = player_max_health
+	player.health = player_max_health
+	_save_progress()
+	_show_message("HEALTH UPGRADED", 1.4)
+	_refresh_menu()
+
+func _refresh_menu() -> void:
+	if is_instance_valid(menu_layer):
+		menu_layer.queue_free()
+		menu_layer = null
+	_show_menu("PAUSED", false)
+
+func _restart_round() -> void:
+	if is_instance_valid(menu_layer):
+		menu_layer.queue_free()
+		menu_layer = null
+	game_over = false
+	player.health = player_max_health
+	player.max_health = player_max_health
+	enemy.health = enemy.max_health
+	player.position = Vector2(300, FLOOR_Y)
+	enemy.position = Vector2(660, FLOOR_Y)
+	player_stun = 0.0
+	enemy_stun = 0.0
+	player_attack_cd = 0.0
+	enemy_attack_cd = 0.8
+	get_tree().paused = false
+	_show_message("FIGHT!", 1.2)
+
+func _next_fight() -> void:
+	level += 1
+	_save_progress()
+	_restart_round()
+	enemy.max_health = 100.0 + float(level - 1) * 13.0
+	enemy.health = enemy.max_health
+	enemy.power = 9.0 + float(level - 1) * 1.5
+	_show_message("LEVEL %d  •  NEW RIVAL" % level, 1.8)
+
+func _close_result() -> void:
+	if is_instance_valid(menu_layer):
+		menu_layer.queue_free()
+		menu_layer = null
+	_show_message("PRESS PAUSE FOR MENU", 2.0)
+
+func _draw() -> void:
+	draw_rect(Rect2(0, 0, 960, 540), Color(0.025, 0.018, 0.045))
+	for i in range(7):
+		var x := float(i) * 160.0
+		draw_line(Vector2(x, 100), Vector2(x + 110, FLOOR_Y), Color(0.18, 0.08, 0.24, 0.28), 2.0)
+	draw_rect(Rect2(0, FLOOR_Y, 960, 102), Color(0.055, 0.035, 0.075))
+	draw_line(Vector2(0, FLOOR_Y), Vector2(960, FLOOR_Y), Color(0.66, 0.22, 0.9), 3.0)
+	for i in range(24):
+		var x := float(i) * 42.0
+		draw_line(Vector2(x, FLOOR_Y + 20), Vector2(x - 18, 540), Color(0.3, 0.12, 0.42, 0.2), 1.0)
+	draw_circle(Vector2(480, 170), 82, Color(0.3, 0.08, 0.42, 0.12))
+	draw_arc(Vector2(480, 170), 82, 0, TAU, 64, Color(0.56, 0.16, 0.76, 0.35), 2.0)
