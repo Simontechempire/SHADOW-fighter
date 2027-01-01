@@ -20,6 +20,7 @@ var enemy_attack_cd := 0.0
 var player_attack_cd := 0.0
 var enemy_stun := 0.0
 var player_stun := 0.0
+var player_dodge_time := 0.0
 var player_y_velocity := 0.0
 var enemy_y_velocity := 0.0
 var held := {"left": false, "right": false, "block": false}
@@ -113,6 +114,8 @@ func _create_ui() -> void:
 	_add_action_button(right_group, "JUMP", _jump)
 	_add_action_button(right_group, "PUNCH", _punch)
 	_add_action_button(right_group, "KICK", _kick)
+	_add_action_button(right_group, "HEAVY", _heavy_attack)
+	_add_action_button(right_group, "DODGE", _dodge)
 	var pause := Button.new()
 	pause.text = "Ⅱ"
 	pause.position = Vector2(458, 18)
@@ -212,6 +215,7 @@ func _update_enemy(delta: float) -> void:
 	enemy.position.x = clampf(enemy.position.x, ARENA_LEFT, ARENA_RIGHT)
 
 func _update_combat(delta: float) -> void:
+	player_dodge_time = maxf(0.0, player_dodge_time - delta)
 	player_attack_cd = maxf(0.0, player_attack_cd - delta)
 	if player.position.y < FLOOR_Y:
 		player_y_velocity += 900.0 * delta
@@ -244,6 +248,21 @@ func _kick() -> void:
 	player_attack_cd = 0.62
 	_try_player_hit(24.0, 112.0)
 
+func _heavy_attack() -> void:
+	if game_over or player_attack_cd > 0.0 or player_stun > 0.0:
+		return
+	player.guarding = false
+	player.set_pose("heavy", 0.48)
+	player_attack_cd = 0.82
+	_try_player_hit(34.0, 118.0)
+
+func _dodge() -> void:
+	if game_over or player_dodge_time > 0.0 or player_stun > 0.0:
+		return
+	player_dodge_time = 0.62
+	player.set_pose("dodge", 0.42)
+	player.position.x = clampf(player.position.x - float(player.facing) * 92.0, ARENA_LEFT, ARENA_RIGHT)
+
 func _try_player_hit(damage: float, reach: float) -> void:
 	var delta_x := enemy.position.x - player.position.x
 	if absf(delta_x) <= reach and signf(delta_x) == player.facing and absf(enemy.position.y - player.position.y) < 48.0:
@@ -260,7 +279,7 @@ func _enemy_attack() -> void:
 	if game_over:
 		return
 	enemy.set_pose("punch", 0.25)
-	if absf(player.position.x - enemy.position.x) <= 100.0:
+	if absf(player.position.x - enemy.position.x) <= 100.0 and player_dodge_time <= 0.0:
 		var damage := enemy.power
 		if player.guarding:
 			damage *= 0.18
