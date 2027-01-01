@@ -315,6 +315,7 @@ func _show_result_menu(won: bool) -> void:
 	_show_menu("VICTORY" if won else "DEFEAT", true)
 
 func _show_menu(title_text: String, result: bool) -> void:
+	get_tree().paused = true
 	menu_layer = Control.new()
 	menu_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -348,10 +349,9 @@ func _show_menu(title_text: String, result: bool) -> void:
 	if not result:
 		_add_menu_button(panel, "UPGRADE POWER  •  50 COINS", _upgrade_power)
 		_add_menu_button(panel, "UPGRADE HEALTH  •  50 COINS", _upgrade_health)
-	_add_menu_button(panel, "NEXT FIGHT" if result and enemy.health <= 0.0 else "RESUME", _next_fight if result else _toggle_menu)
-	_add_menu_button(panel, "RESTART ROUND", _restart_round)
-	if result:
-		_add_menu_button(panel, "MAIN MENU / CLOSE", _close_result)
+	_add_menu_button(panel, "NEXT FIGHT" if result and enemy.health <= 0.0 else ("TRY AGAIN" if result else "RESUME"), _next_fight if result and enemy.health <= 0.0 else (_restart_round if result else _toggle_menu))
+	if not result:
+		_add_menu_button(panel, "RESTART ROUND", _restart_round)
 
 func _add_menu_button(parent: Control, caption: String, action: Callable) -> void:
 	var b := Button.new()
