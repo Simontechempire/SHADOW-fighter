@@ -431,5 +431,12 @@ func _draw() -> void:
 	for i in range(24):
 		var x := float(i) * 42.0
 		draw_line(Vector2(x, FLOOR_Y + 20), Vector2(x - 18, 540), Color(0.3, 0.12, 0.42, 0.2), 1.0)
+	if is_instance_valid(player) and is_instance_valid(enemy):
+		var p_ratio := clampf(player.health / maxf(1.0, player.max_health), 0.0, 1.0)
+		var e_ratio := clampf(enemy.health / maxf(1.0, enemy.max_health), 0.0, 1.0)
+		draw_rect(Rect2(24, 68, 250, 12), Color(0.12, 0.08, 0.16))
+		draw_rect(Rect2(24, 68, 250 * p_ratio, 12), Color(0.68, 0.2, 0.95))
+		draw_rect(Rect2(686, 68, 250, 12), Color(0.16, 0.06, 0.08))
+		draw_rect(Rect2(686, 68, 250 * e_ratio, 12), Color(0.95, 0.2, 0.28))
 	draw_circle(Vector2(480, 170), 82, Color(0.3, 0.08, 0.42, 0.12))
 	draw_arc(Vector2(480, 170), 82, 0, TAU, 64, Color(0.56, 0.16, 0.76, 0.35), 2.0)
