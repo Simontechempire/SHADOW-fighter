@@ -117,6 +117,7 @@ func _create_ui() -> void:
 	_add_action_button(right_group, "KICK", _kick)
 	_add_action_button(right_group, "HEAVY", _heavy_attack)
 	_add_action_button(right_group, "DODGE", _dodge)
+	_add_action_button(right_group, "SWORD", _sword_attack)
 	var pause := Button.new()
 	pause.text = "Ⅱ"
 	pause.position = Vector2(458, 18)
@@ -261,6 +262,14 @@ func _heavy_attack() -> void:
 	player.set_pose("heavy", 0.48)
 	player_attack_cd = 0.82
 	_try_player_hit(34.0, 118.0)
+
+func _sword_attack() -> void:
+	if game_over or player_attack_cd > 0.0 or player_stun > 0.0:
+		return
+	player.guarding = false
+	player.set_pose("slash", 0.42)
+	player_attack_cd = 0.72
+	_try_player_hit(30.0, 150.0)
 
 func _dodge() -> void:
 	if game_over or player_dodge_time > 0.0 or player_stun > 0.0:
