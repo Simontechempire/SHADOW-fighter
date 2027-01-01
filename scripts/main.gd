@@ -480,23 +480,60 @@ func _next_fight() -> void:
 	_restart_round()
 	enemy.health = enemy.max_health
 	_show_message("LEVEL %d  •  NEW RIVAL" % level, 1.8)
-
+ 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 960, 540), Color(0.025, 0.018, 0.045))
-	for i in range(7):
-		var x := float(i) * 160.0
-		draw_line(Vector2(x, 100), Vector2(x + 110, FLOOR_Y), Color(0.18, 0.08, 0.24, 0.28), 2.0)
-	draw_rect(Rect2(0, FLOOR_Y, 960, 102), Color(0.055, 0.035, 0.075))
-	draw_line(Vector2(0, FLOOR_Y), Vector2(960, FLOOR_Y), Color(0.66, 0.22, 0.9), 3.0)
-	for i in range(24):
-		var x := float(i) * 42.0
-		draw_line(Vector2(x, FLOOR_Y + 20), Vector2(x - 18, 540), Color(0.3, 0.12, 0.42, 0.2), 1.0)
+	# Layered dusk sky and moonlit mountain arena.
+	draw_rect(Rect2(0, 0, 960, 540), Color("#090714"))
+	draw_rect(Rect2(0, 0, 960, 335), Color("#15102a"))
+	draw_circle(Vector2(760, 112), 66, Color(0.72, 0.45, 0.88, 0.12))
+	draw_circle(Vector2(760, 112), 43, Color("#d9b5ed"))
+	draw_circle(Vector2(775, 101), 43, Color("#21152f"))
+	for i in range(34):
+		var sx := float((i * 137 + 43) % 950)
+		var sy := float((i * 71 + 19) % 275)
+		draw_circle(Vector2(sx, sy), 1.0 + float(i % 2), Color(0.86, 0.73, 1.0, 0.45))
+	# Distant mountain layers.
+	draw_colored_polygon(PackedVector2Array([Vector2(0,300),Vector2(115,190),Vector2(205,274),Vector2(340,160),Vector2(470,286),Vector2(610,185),Vector2(760,282),Vector2(870,174),Vector2(960,255),Vector2(960,438),Vector2(0,438)]), Color("#21172f"))
+	draw_colored_polygon(PackedVector2Array([Vector2(0,355),Vector2(155,260),Vector2(280,350),Vector2(425,235),Vector2(570,348),Vector2(720,248),Vector2(875,350),Vector2(960,285),Vector2(960,438),Vector2(0,438)]), Color("#100d1d"))
+	# Temple gate, pillars, roof and hanging lanterns.
+	draw_rect(Rect2(355, 205, 250, 233), Color("#080710"))
+	draw_rect(Rect2(374, 226, 212, 212), Color("#21142b"))
+	draw_rect(Rect2(398, 250, 164, 188), Color("#0c0914"))
+	draw_colored_polygon(PackedVector2Array([Vector2(320,215),Vector2(480,158),Vector2(640,215),Vector2(617,230),Vector2(480,185),Vector2(343,230)]), Color("#080610"))
+	draw_line(Vector2(342, 215), Vector2(618, 215), Color("#8d4b9e", 0.7), 3.0)
+	for px in [365.0, 595.0]:
+		draw_rect(Rect2(px, 214, 13, 224), Color("#080610"))
+		draw_rect(Rect2(px - 5, 210, 23, 8), Color("#9b5ba7"))
+		draw_line(Vector2(px + 6, 240), Vector2(px + 6, 438), Color("#57305f"), 2.0)
+	# Foreground bamboo and broken fencing.
+	for bx in [34.0, 70.0, 900.0, 936.0]:
+		draw_line(Vector2(bx, 195), Vector2(bx + 7, 438), Color("#07060d"), 8.0)
+		for by in [250.0, 315.0, 380.0]:
+			draw_line(Vector2(bx - 3, by), Vector2(bx + 9, by + 3), Color("#30203a"), 2.0)
+	# Arena floor, perspective boards and glowing boundary.
+	draw_rect(Rect2(0, FLOOR_Y, 960, 102), Color("#08070e"))
+	draw_rect(Rect2(0, FLOOR_Y, 960, 4), Color("#9a4dc0"))
+	draw_line(Vector2(0, FLOOR_Y + 5), Vector2(960, FLOOR_Y + 5), Color(0.83, 0.4, 1.0, 0.45), 2.0)
+	for i in range(19):
+		var x := float(i) * 54.0
+		draw_line(Vector2(x, FLOOR_Y + 8), Vector2(x - 55, 540), Color(0.36, 0.19, 0.44, 0.32), 1.0)
+	for y in [466.0, 495.0, 524.0]:
+		draw_line(Vector2(0, y), Vector2(960, y), Color(0.26, 0.14, 0.32, 0.35), 1.0)
+	# HUD plates, round timer and health bars.
+	draw_rect(Rect2(18, 12, 300, 78), Color(0.025, 0.018, 0.04, 0.86))
+	draw_rect(Rect2(642, 12, 300, 78), Color(0.025, 0.018, 0.04, 0.86))
+	draw_rect(Rect2(18, 12, 300, 3), Color("#a84bd0"))
+	draw_rect(Rect2(642, 12, 300, 3), Color("#d84b61"))
 	if is_instance_valid(player) and is_instance_valid(enemy):
 		var p_ratio := clampf(player.health / maxf(1.0, player.max_health), 0.0, 1.0)
 		var e_ratio := clampf(enemy.health / maxf(1.0, enemy.max_health), 0.0, 1.0)
-		draw_rect(Rect2(24, 68, 250, 12), Color(0.12, 0.08, 0.16))
-		draw_rect(Rect2(24, 68, 250 * p_ratio, 12), Color(0.68, 0.2, 0.95))
-		draw_rect(Rect2(686, 68, 250, 12), Color(0.16, 0.06, 0.08))
-		draw_rect(Rect2(686, 68, 250 * e_ratio, 12), Color(0.95, 0.2, 0.28))
-	draw_circle(Vector2(480, 170), 82, Color(0.3, 0.08, 0.42, 0.12))
-	draw_arc(Vector2(480, 170), 82, 0, TAU, 64, Color(0.56, 0.16, 0.76, 0.35), 2.0)
+		draw_rect(Rect2(28, 72, 270, 9), Color("#29172e"))
+		draw_rect(Rect2(28, 72, 270 * p_ratio, 9), Color("#a943d2"))
+		draw_rect(Rect2(662, 72, 270, 9), Color("#35171e"))
+		draw_rect(Rect2(662 + 270 * (1.0 - e_ratio), 72, 270 * e_ratio, 9), Color("#df465b"))
+		draw_circle(Vector2(480, 47), 28, Color("#21152e"))
+		draw_arc(Vector2(480, 47), 28, 0.0, TAU, 48, Color("#a75ac6"), 2.0)
+		draw_string(ThemeDB.fallback_font, Vector2(469, 53), "VS", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#f4d8ff"))
+	# Soft stage lights.
+	draw_circle(Vector2(260, 280), 100, Color(0.48, 0.12, 0.68, 0.045))
+	draw_circle(Vector2(700, 275), 100, Color(0.75, 0.12, 0.2, 0.04))
